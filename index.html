@@ -79,6 +79,11 @@ button,input,select{font:inherit;color:inherit}
 .pl.rec{font-weight:500;color:var(--mut)}
 .det img{width:100%;border-radius:12px;margin:10px 0 2px;max-height:220px;object-fit:cover;display:block}
 .views button[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.folds{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 2px}
+.fold{display:flex;align-items:center;gap:8px;border:1px solid var(--faint);background:var(--panel);border-radius:12px;padding:9px 11px;cursor:pointer;text-align:left;font-size:13px}
+.fold b{font-weight:600}.fold small{color:var(--mut);margin-left:auto;font-variant-numeric:tabular-nums}
+.fold[aria-pressed="true"]{background:var(--chip);border-color:var(--fg)}
+.feat{display:inline-block;font-size:11px;border-radius:999px;padding:1px 7px;margin:0 3px 0 0;background:var(--chip);color:var(--fg)}
 .lead{font-size:12.5px;color:var(--mut);margin:8px 0 6px;line-height:1.5}
 .search{width:100%;padding:8px 11px;border:1px solid var(--faint);border-radius:9px;background:var(--panel);font-size:16px;margin-top:10px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
@@ -257,12 +262,17 @@ const WD='일월화수목금토';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const kc=k=>css(KV[k]||'--k-stay');
-const st={tab:'today',yr:'',off:new Set(),q:'',sel:null,recs:false};
-try{const t=localStorage.getItem('chueok.tab');if(t)st.tab=t;st.recs=!!localStorage.getItem('chueok.recs')}catch(e){}
+const st={tab:'today',yr:'',off:new Set(),q:'',sel:null,recs:false,fd:''};
+try{const t=localStorage.getItem('chueok.tab');if(t)st.tab=t;st.recs=!!localStorage.getItem('chueok.recs');st.fd=localStorage.getItem('chueok.fd')||''}catch(e){}
 P.forEach((p,i)=>{p.i=i});
-const R=(data.recs||[]).map((r,i)=>Object.assign(r,{i,rec:true}));   // 가볼 곳(아직 안 가 본 추천), 점수순
+const R=(data.recs||[]).slice();   // 가볼 곳(아직 안 가 본 추천), 점수순
+(data.cafes||[]).forEach(c=>{const o=R.find(r=>r.id===c.id);o?Object.assign(o,{cafe:true,feat:c.feat,cwhy:c.why}):R.push(Object.assign(c,{cwhy:c.why}))});   // 추천카페(cafes.py): 놀 수 있는 대형카페, 가 본 곳도 넣고 「가 봄」
+R.forEach((r,i)=>Object.assign(r,{i,rec:true}));
+const CF=R.filter(r=>r.cafe).sort((a,b)=>b.s-a.s);
+if(!CF.length)st.fd='';
+const inFd=r=>st.fd==='cafe'?r.cafe:!r.been;   // 지금 연 폴더에 드는가
 if(!R.length){st.recs=false;if(st.tab==='recs')st.tab='today';$('[data-tab="recs"]').hidden=true;$('#v-rec').hidden=true}
-const REGS=[...new Set(R.map(r=>r.reg))].sort((a,b)=>R.filter(r=>r.reg===b).length-R.filter(r=>r.reg===a).length);
+const regsOf=L=>[...new Set(L.map(r=>r.reg))].sort((a,b)=>L.filter(r=>r.reg===b).length-L.filter(r=>r.reg===a).length);
 const fmtN=n=>n>=1000?(n/1000).toFixed(1).replace('.0','')+'천':String(n);
 const years=[...new Set(P.flatMap(p=>p.v.map(v=>v[0].slice(0,4))))].sort();
 const vis=p=>st.yr?p.v.filter(v=>v[0].startsWith(st.yr)):p.v;
@@ -301,12 +311,12 @@ function drawMarkers(){
   cl.addLayers(markers);showLabels();
 }
 function recTip(r){
-  return `<span class="tag">가볼 곳 · 아직 안 가 봄</span><b>${esc(r.n)}</b><span class="k">${esc(r.c)} · ${esc(area(r.a))}</span>`+
-    `<div class="why">${esc(r.why)}</div>`+(r.desc?`<p class="desc">${esc(r.desc)}</p>`:'')+`<span class="k">누르면 자세히</span>`;
+  return `<span class="tag">${r.cafe?'추천카페':'가볼 곳'} · ${r.been?'가 봄':'아직 안 가 봄'}</span><b>${esc(r.n)}</b><span class="k">${esc(r.c)} · ${esc(area(r.a))}</span>`+
+    `<div class="why">${esc(r.cafe?r.cwhy:r.why)}</div>`+(r.desc?`<p class="desc">${esc(r.desc)}</p>`:'')+`<span class="k">누르면 자세히</span>`;
 }
 function drawRecs(){   // 가볼 곳: 점선 테두리의 속 빈 핀
   rcl.clearLayers();rlabels.clearLayers();rmarkers=[];
-  if(st.recs)R.filter(r=>!st.off.has(r.k)).forEach(r=>{
+  if(st.recs)R.filter(r=>!st.off.has(r.k)&&inFd(r)).forEach(r=>{
     const m=L.circleMarker([r.lat,r.lng],{radius:7,weight:2,dashArray:'3 2',fillOpacity:.9,fillColor:css('--panel'),color:kc(r.k)});
     m.r=r;m.on('click',()=>openRec(r,false));
     m.bindTooltip(()=>recTip(r),{direction:'top',offset:[0,-8],className:'tip',opacity:1});
@@ -333,7 +343,7 @@ if(!P.some(p=>p.k==='일본 여행'))$('#v-jp').hidden=true;
 const body=$('#body');
 function stat(){
   const s=shown(),n=s.reduce((a,p)=>a+vis(p).length,0);
-  $('#stat').textContent=`${s.length.toLocaleString()}곳 · ${n.toLocaleString()}번의 나들이 · `+(st.yr?`${st.yr}년`:`${years[0]}–${years[years.length-1]}`)+(R.length?` · 가볼 곳 ${R.length}`:'')+(data.updated?` · ${data.updated} 업데이트`:'');
+  $('#stat').textContent=`${s.length.toLocaleString()}곳 · ${n.toLocaleString()}번의 나들이 · `+(st.yr?`${st.yr}년`:`${years[0]}–${years[years.length-1]}`)+(R.length?` · 가볼 곳 ${R.filter(r=>!r.been).length}`:'')+(CF.length?` · 추천카페 ${CF.length}`:'')+(data.updated?` · ${data.updated} 업데이트`:'');
 }
 function tabs(){document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===st.tab&&!st.sel)))}
 function render(){
@@ -363,7 +373,7 @@ function renderToday(){
   const recent=P.flatMap(p=>st.off.has(p.k)?[]:p.v.map(v=>({p,v}))).sort((a,b)=>b.v[0].localeCompare(a.v[0])).slice(0,8);
   h+=`<div class="sec">최근 나들이</div><div class="ago">${recent.map(x=>{const [y,m,d]=x.v[0].split('-');return memoBtn(x.p,x.v,`${+m}.${+d}`,y)}).join('')}</div>`;
   if(R.length){   // 이번 주의 추천 셋: 주마다 바뀌고, 유형은 서로 다르게
-    const wk=Math.floor((today-new Date(Y,0,1))/6048e5),pool=R.filter(r=>!st.off.has(r.k)),picks=[],seen=new Set();
+    const wk=Math.floor((today-new Date(Y,0,1))/6048e5),pool=R.filter(r=>!st.off.has(r.k)&&!r.been),picks=[],seen=new Set();
     for(let j=0;j<pool.length&&picks.length<3;j++){const r=pool[(wk*7+j*11)%pool.length];if(!seen.has(r.k)&&!picks.includes(r)){seen.add(r.k);picks.push(r)}}
     h+=`<div class="sec">이번 주 가볼 만한 곳 · 아직 안 가 본 곳</div><div class="rows">${picks.map(recRow).join('')}</div>`;
   }
@@ -395,30 +405,35 @@ function renderYears(){
 }
 function untilTxt(u){const n=new Date(),t=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`,[y,m,d]=u.split('-');return u===t?'오늘까지':`${+m}.${+d}까지`}
 function recRow(r){
-  return `<button class="row" data-r="${r.i}"><i class="dot hollow" style="--k:${kc(r.k)}"></i><span style="min-width:0"><div class="nm">${esc(r.n)}</div><div class="sub">${esc(r.c)} · ${esc(area(r.a))}${r.drive?' · 차 '+esc(r.drive):r.kid?' · 아이와':''}${r.until?' · '+untilTxt(r.until):''}</div></span><span class="ct">리뷰 <b>${fmtN(r.r)}</b></span></button>`;
+  return `<button class="row" data-r="${r.i}"><i class="dot hollow" style="--k:${kc(r.k)}"></i><span style="min-width:0"><div class="nm">${esc(r.n)}</div><div class="sub">${r.cafe&&st.fd==='cafe'&&r.feat&&r.feat.length?esc(r.feat.slice(0,3).join('·'))+' · ':''}${esc(r.c)} · ${esc(area(r.a))}${r.drive?' · 차 '+esc(r.drive):r.kid?' · 아이와':''}${r.until?' · '+untilTxt(r.until):''}</div></span><span class="ct">${r.been?'가 봄 · ':''}리뷰 <b>${fmtN(r.r)}</b></span></button>`;
 }
 function renderRecs(){
-  const q=st.q.trim().toLowerCase(),cnt={};R.forEach(r=>{cnt[r.k]=(cnt[r.k]||0)+1});
-  const list=R.filter(r=>!st.off.has(r.k)&&(!q||r.n.toLowerCase().includes(q)||r.a.toLowerCase().includes(q)||r.reg.includes(q)));
-  let h=`<p class="lead">네이버 「가볼만한곳」에서 아직 안 가 본 곳만 골라, 지금까지 자주 다닌 유형과 동네 순으로 추렸어요. 다녀와서 캘린더에 적으면 다음 업데이트 때 추억으로 옮겨져요.</p>`+
+  const q=st.q.trim().toLowerCase(),cnt={},base=R.filter(inFd);base.forEach(r=>{cnt[r.k]=(cnt[r.k]||0)+1});
+  const list=base.filter(r=>!st.off.has(r.k)&&(!q||r.n.toLowerCase().includes(q)||r.a.toLowerCase().includes(q)||r.reg.includes(q)));
+  const nAll=R.filter(r=>!r.been).length;
+  let h=(CF.length?`<div class="folds"><button class="fold" data-fd="" aria-pressed="${st.fd!=='cafe'}">📁 <b>가볼 곳</b><small>${nAll}</small></button><button class="fold" data-fd="cafe" aria-pressed="${st.fd==='cafe'}">📁 <b>추천카페</b><small>${CF.length}</small></button></div>`:'')+
+    (st.fd==='cafe'?`<p class="lead">아이와 놀 수 있는 대형카페만 모았어요. 잔디밭·놀이터·키즈존이 있거나 「아이와 가기 좋아요」·「매장이 넓어요」 리뷰가 많은 곳이고, 가 본 곳도 「가 봄」으로 함께 넣었어요.</p>`
+    :`<p class="lead">네이버 「가볼만한곳」에서 아직 안 가 본 곳만 골라, 지금까지 자주 다닌 유형과 동네 순으로 추렸어요. 다녀와서 캘린더에 적으면 다음 업데이트 때 추억으로 옮겨져요.</p>`)+
     `<button class="chip" id="rtog" aria-pressed="${st.recs}"><i class="dot hollow" style="--k:var(--fg)"></i>지도에 표시</button>`+
     `<input class="search" id="q" type="search" placeholder="장소나 지역 이름" value="${esc(st.q)}">`+chipsHtml(cnt);
-  const pk=list.filter(r=>r.pick);if(pk.length)h+=`<div class="sec">Claude가 골라 둔 겨울 나들이 · ${pk.length}곳</div><div class="rows">${pk.map(recRow).join('')}</div>`;
-  REGS.forEach(g=>{const rs=list.filter(r=>r.reg===g&&!r.pick);if(!rs.length)return;
+  const pk=st.fd==='cafe'?[]:list.filter(r=>r.pick);if(pk.length)h+=`<div class="sec">Claude가 골라 둔 겨울 나들이 · ${pk.length}곳</div><div class="rows">${pk.map(recRow).join('')}</div>`;
+  regsOf(list).forEach(g=>{const rs=list.filter(r=>r.reg===g&&(st.fd==='cafe'||!r.pick));if(!rs.length)return;
     h+=`<div class="sec">${esc(g)} · ${rs.length}곳</div><div class="rows">${rs.map(recRow).join('')}</div>`});
   if(!list.length)h+=`<p class="empty">찾는 곳이 없어요. 이름 일부만 넣어 보세요.</p>`;
   body.innerHTML=h;
   $('#rtog').onclick=()=>{setRecs(!st.recs);$('#rtog').setAttribute('aria-pressed',String(st.recs))};
+  body.querySelectorAll('.fold').forEach(b=>b.onclick=()=>{st.fd=b.dataset.fd;try{localStorage.setItem('chueok.fd',st.fd)}catch(e){};drawRecs();renderRecs();body.scrollTop=0});
   const qi=$('#q');qi.oninput=e=>{st.q=e.target.value;const pos=qi.selectionStart;renderRecs();const n=$('#q');n.focus();n.setSelectionRange(pos,pos)};
 }
 function renderRec(r){
   body.innerHTML=`<div class="det"><button class="back" id="back" type="button">← 목록으로</button>`+
-    `<h2>${esc(r.n)}</h2><div class="meta"><i class="dot hollow" style="--k:${kc(r.k)}"></i> 가볼 곳 · ${esc(r.k)} · ${esc(r.c)}<br>${esc(r.a)}${r.ra?`<br>${esc(r.ra)}`:''}</div>`+
+    `<h2>${esc(r.n)}</h2><div class="meta"><i class="dot hollow" style="--k:${kc(r.k)}"></i> ${r.cafe?'추천카페':'가볼 곳'} · ${esc(r.k)} · ${esc(r.c)}<br>${esc(r.a)}${r.ra?`<br>${esc(r.ra)}`:''}</div>`+
     (r.img?`<img src="${esc(r.img)}" alt="" loading="lazy">`:'')+
-    `<div class="facts"><span>리뷰 <b>${fmtN(r.r)}</b></span>${r.drive?`<span>전주에서 차 ${esc(r.drive)}</span>`:''}${r.kid?'<span>아이와 가기 좋음</span>':''}<span>${r.seen?'다녀온 곳':'아직 안 가 봄'}</span></div>`+(r.tip?`<p class="note">${esc(r.tip)}</p>`:'')+
-    `<p class="note">${esc(r.why)}</p>`+(r.desc?`<p>${esc(r.desc)}</p>`:'')+
+    `<div class="facts"><span>리뷰 <b>${fmtN(r.r)}</b></span>${r.drive?`<span>전주에서 차 ${esc(r.drive)}</span>`:''}${r.kid?'<span>아이와 가기 좋음</span>':''}<span>${r.been?'가 봄':r.seen?'다녀온 곳':'아직 안 가 봄'}</span></div>`+(r.tip?`<p class="note">${esc(r.tip)}</p>`:'')+
+    (r.cafe&&r.feat&&r.feat.length?`<p>${r.feat.map(f=>`<span class="feat">${esc(f)}</span>`).join('')}</p>`:'')+
+    `<p class="note">${esc(r.cafe?r.cwhy:r.why)}</p>`+(r.desc?`<p>${esc(r.desc)}</p>`:'')+
     `<a class="kakao" href="${esc(r.u)}" target="_blank" rel="noopener">네이버 지도에서 보기 ↗</a>`+(r.src?`<p class="note"><a href="${esc(r.src)}" target="_blank" rel="noopener">안내 출처 ↗</a></p>`:'')+
-    `<p class="note">다녀오면 네이버 캘린더에 적어 주세요. 다음 업데이트 때 「가볼 곳」에서 「추억」으로 옮겨져요.</p></div>`;
+    (r.been?`<p class="note">이미 다녀온 곳이라 「장소」 탭의 추억에도 있어요.</p></div>`:`<p class="note">다녀오면 네이버 캘린더에 적어 주세요. 다음 업데이트 때 「가볼 곳」에서 「추억」으로 옮겨져요.</p></div>`);
   $('#back').onclick=()=>{st.sel=null;highlight(null);render()};
   body.scrollTop=0;
 }
